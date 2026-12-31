@@ -28,7 +28,7 @@ def add_apl(response_builder, start_paused=False, device_id=None, mapped_player=
     # type: (ResponseFactory, bool, object, object) -> None
     """Add the RenderDocumentDirective to the response with APL document."""
     # Import here to avoid circular imports
-    from .util import rewrite_apl_image_url
+    from .util import get_ma_hostname, replace_ip_in_url, rewrite_apl_image_url
     from . import device_mapping
 
     if device_id and mapped_player is None:
@@ -69,6 +69,13 @@ def add_apl(response_builder, start_paused=False, device_id=None, mapped_player=
     try:
         audio_sources = metadata.get("audioSources", "")
         if isinstance(audio_sources, str) and audio_sources:
+            try:
+                hostname = get_ma_hostname(raise_on_http_scheme=False)
+            except ValueError:
+                hostname = ''
+            if hostname:
+                audio_sources = replace_ip_in_url(audio_sources, hostname)
+            audio_sources = re.sub(r'(?i)\.flac(?=$|\?)', '.mp3', audio_sources)
             audio_sources = quote(audio_sources, safe=':/%?=&')
         main_template_item = apl_document["mainTemplate"]["items"][0]
         main_template_item.update({

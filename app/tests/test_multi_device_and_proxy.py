@@ -1,6 +1,7 @@
 import os
 import sys
 import unittest
+from unittest.mock import Mock, patch
 
 APP_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 if APP_DIR not in sys.path:
@@ -100,6 +101,7 @@ class TestSharedStoreAndData(unittest.TestCase):
 
 try:
     from skill import util as skill_util
+    from skill import apl as skill_apl
     _HAS_SKILL_UTIL = True
 except ImportError:
     _HAS_SKILL_UTIL = False
@@ -132,6 +134,38 @@ class TestSkillUtilRewrite(unittest.TestCase):
         self.assertEqual(
             skill_util.rewrite_apl_image_url(url),
             'https://ma.example.com/imageproxy/abcdef0123456789?size=512&fmt=jpg',
+        )
+
+    def test_add_apl_rewrites_stream_hostname_and_preserves_url_encoding(self):
+        os.environ['MA_HOSTNAME'] = 'ma.example.com'
+        metadata = {
+            'audioSources': "http://192.168.1.10:8097/flow/Bob's Room/song.FLAC?token=a%2Fb",
+        }
+        response_builder = Mock()
+
+        with patch.object(skill_apl, '_get_metadata', return_value=metadata):
+            skill_apl.add_apl(response_builder)
+
+        document = response_builder.add_directive.call_args[0][0].document
+        self.assertEqual(
+            document['mainTemplate']['items'][0]['audioSources'],
+            'https://ma.example.com/flow/Bob%27s%20Room/song.mp3?token=a%2Fb',
+        )
+
+    def test_add_apl_leaves_stream_url_when_ma_hostname_uses_http(self):
+        os.environ['MA_HOSTNAME'] = 'http://ma.example.com'
+        metadata = {
+            'audioSources': 'http://192.168.1.10:8097/flow/Live/song.flac',
+        }
+        response_builder = Mock()
+
+        with patch.object(skill_apl, '_get_metadata', return_value=metadata):
+            skill_apl.add_apl(response_builder)
+
+        document = response_builder.add_directive.call_args[0][0].document
+        self.assertEqual(
+            document['mainTemplate']['items'][0]['audioSources'],
+            'http://192.168.1.10:8097/flow/Live/song.mp3',
         )
 
 
